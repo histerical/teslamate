@@ -3,6 +3,7 @@ defmodule TeslaMateWeb.SignInLive.Index do
 
   import Core.Dependency, only: [call: 3]
   alias TeslaMate.{Auth, Api}
+  alias TeslaMate.Auth.Tokens
 
   on_mount {TeslaMateWeb.InitAssigns, :locale}
 
@@ -13,6 +14,7 @@ defmodule TeslaMateWeb.SignInLive.Index do
       page_title: gettext("Sign in"),
       error: nil,
       task: nil,
+      accounts: Auth.list_accounts(),
       changeset: Auth.change_tokens(),
       token: System.get_env("TOKEN", ""),
       provider: System.get_env("TESLA_AUTH_HOST", "https://auth.tesla.com")
@@ -32,14 +34,23 @@ defmodule TeslaMateWeb.SignInLive.Index do
   end
 
   def handle_event("sign_in", _, socket) do
-    tokens = Ecto.Changeset.apply_changes(socket.assigns.changeset)
+    %Tokens{} = tokens = Ecto.Changeset.apply_changes(socket.assigns.changeset)
 
     task =
       Task.async(fn ->
-        call(socket.assigns.api, :sign_in, [tokens])
+        call(socket.assigns.api, :add_account, [tokens, tokens.name])
       end)
 
     {:noreply, assign(socket, task: task)}
+  end
+
+  def handle_event("remove_account", %{"id" => id}, socket) do
+    :ok = Api.remove_account(String.to_integer(id))
+
+    {:noreply,
+     socket
+     |> assign(accounts: Auth.list_accounts(), error: nil)
+     |> put_flash(:success, gettext("Account removed"))}
   end
 
   @impl true

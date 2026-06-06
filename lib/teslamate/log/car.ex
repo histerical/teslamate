@@ -20,6 +20,7 @@ defmodule TeslaMate.Log.Car do
     # TODO: with v2.0 mark as non nullable
     field :vin, :string
     field :display_priority, :integer
+    field :account_id, :integer
 
     belongs_to :settings, CarSettings
 
@@ -45,7 +46,8 @@ defmodule TeslaMate.Log.Car do
       :exterior_color,
       :wheel_type,
       :spoiler_type,
-      :display_priority
+      :display_priority,
+      :account_id
     ])
     |> validate_required([:eid, :vid, :vin])
     |> unique_constraint(:settings_id)

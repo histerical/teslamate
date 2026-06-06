@@ -1,5 +1,27 @@
 <div class="mfa columns is-tablet is-centered">
   <div class="column is-half">
+    <%= if @accounts != [] do %>
+      <div class="box">
+        <p class="label"><%= gettext("Connected accounts") %></p>
+        <%= for account <- @accounts do %>
+          <div class="is-flex is-justify-content-space-between is-align-items-center mb-2">
+            <span>
+              <span class="icon is-small"><i class="mdi mdi-account"></i></span>
+              <%= account.name || gettext("Account %{id}", id: account.id) %>
+            </span>
+            <button
+              class="button is-small is-rounded is-danger is-outlined"
+              phx-click="remove_account"
+              phx-value-id={account.id}
+              data-confirm={gettext("Remove this account? Logged data is kept.")}
+            >
+              <%= gettext("Remove") %>
+            </button>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+
     <.form
       :let={f}
       for={@changeset}
@@ -8,6 +30,8 @@
       class="box"
       as={:tokens}
     >
+      <p class="label"><%= gettext("Add an account") %></p>
+
       <%= if @error do %>
         <div class="notification is-danger">
           Error: <%= @error %>
@@ -15,6 +39,22 @@
       <% end %>
 
       <%= if @token == "" do %>
+        <div class="field">
+          <%= label(f, :name, gettext("Name (optional)"), class: "label") %>
+          <div class="control has-icons-left">
+            <%= text_input(f, :name,
+              class: "input is-rounded",
+              autocorrect: "off",
+              spellcheck: "false",
+              placeholder: gettext("e.g. Personal"),
+              disabled: !!@task
+            ) %>
+            <span class="icon is-small is-left">
+              <i class="mdi mdi-rename-box"></i>
+            </span>
+          </div>
+        </div>
+
         <div class="field">
           <%= label(f, :access, gettext("Access Token"), class: "label") %>
           <div class="control has-icons-left">

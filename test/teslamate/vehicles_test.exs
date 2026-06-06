@@ -51,34 +51,13 @@ defmodule TeslaMate.VehiclesTest do
 
   describe "uses fallback vehicles" do
     alias TeslaMate.Settings.CarSettings
-    alias TeslaMate.{Log, Api}
+    alias TeslaMate.Log
     alias TeslaMate.Log.Car
 
-    import Mock
-
+    # With no accounts configured, an orphaned car (no account_id) is started
+    # from the database as a fallback vehicle.
     @tag :capture_log
-    test "empty list" do
-      {:ok, %Car{id: id}} =
-        %Car{settings: %CarSettings{}}
-        |> Car.changeset(%{vid: 333_333, eid: 2_222_222, vin: "1234"})
-        |> Log.create_or_update_car()
-
-      with_mock Api, list_vehicles: fn -> {:ok, []} end do
-        now_ts = DateTime.utc_now() |> DateTime.to_unix(:millisecond)
-
-        {:ok, _pid} =
-          start_supervised(
-            {ApiMock, name: :api_vehicle, events: [{:ok, online_event(now_ts)}], pid: self()}
-          )
-
-        {:ok, _pid} = start_supervised({Vehicles, vehicle: VehicleMock})
-
-        assert true = Vehicle.healthy?(id)
-      end
-    end
-
-    @tag :capture_log
-    test "not signed in" do
+    test "no accounts configured" do
       {:ok, %Car{id: id}} =
         %Car{settings: %CarSettings{}}
         |> Car.changeset(%{vid: 333_333, eid: 2_222_222, vin: "1234"})
@@ -86,16 +65,14 @@ defmodule TeslaMate.VehiclesTest do
 
       now_ts = DateTime.utc_now() |> DateTime.to_unix(:millisecond)
 
-      with_mock Api, list_vehicles: fn -> {:error, :not_signed_in} end do
-        {:ok, _pid} =
-          start_supervised(
-            {ApiMock, name: :api_vehicle, events: [{:ok, online_event(now_ts)}], pid: self()}
-          )
+      {:ok, _pid} =
+        start_supervised(
+          {ApiMock, name: :api_vehicle, events: [{:ok, online_event(now_ts)}], pid: self()}
+        )
 
-        start_supervised!({Vehicles, vehicle: VehicleMock})
+      {:ok, _pid} = start_supervised({Vehicles, vehicle: VehicleMock})
 
-        assert true = Vehicle.healthy?(id)
-      end
+      assert true = Vehicle.healthy?(id)
     end
   end
 

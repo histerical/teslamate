@@ -6,7 +6,8 @@ defmodule TeslaMate.Vehicles do
   alias __MODULE__.Vehicle
   alias TeslaMate.Settings.CarSettings
   alias TeslaMate.Log.Car
-  alias TeslaMate.Log
+  alias TeslaMate.{Api, Auth, Log}
+  alias TeslaMate.Auth.Tokens
 
   @name __MODULE__
 
@@ -49,12 +50,22 @@ defmodule TeslaMate.Vehicles do
 
   @impl true
   def init(opts) do
+    vehicle_mod = Keyword.get(opts, :vehicle, Vehicle)
+
     children =
       opts
-      |> Keyword.get_lazy(:vehicles, &list_vehicles!/0)
-      |> Enum.map(&{Keyword.get(opts, :vehicle, Vehicle), car: create_or_update!(&1)})
-      |> Enum.uniq_by(fn {_mod, car: %Car{id: id}} -> id end)
-      |> Enum.filter(fn {_mod, car: %Car{settings: settings}} -> settings.enabled end)
+      |> account_groups()
+      |> Enum.flat_map(fn {account_id, vehicles} ->
+        api = api_dep(account_id)
+
+        Enum.map(vehicles, fn vehicle ->
+          {vehicle_mod, car: create_or_update!(account_id, vehicle), deps_api: api}
+        end)
+      end)
+      |> Enum.uniq_by(fn {_mod, child_opts} -> Keyword.fetch!(child_opts, :car).id end)
+      |> Enum.filter(fn {_mod, child_opts} ->
+        Keyword.fetch!(child_opts, :car).settings.enabled
+      end)
 
     Supervisor.init(children,
       strategy: :one_for_one,
@@ -78,26 +89,50 @@ defmodule TeslaMate.Vehicles do
     end
   end
 
-  defp list_vehicles! do
-    case TeslaMate.Api.list_vehicles() do
+  # Groups the vehicles to start by the account they belong to.
+  #
+  # When an explicit `:vehicles` list is supplied (e.g. in tests) it is treated
+  # as a single account-less group. Otherwise every configured account is
+  # queried, plus a final account-less group covering any orphaned cars (cars
+  # without an `account_id`, e.g. pre-migration data).
+  defp account_groups(opts) do
+    case Keyword.get(opts, :vehicles) do
+      nil ->
+        accounts =
+          Auth.list_accounts()
+          |> Enum.map(fn %Tokens{id: id} -> {id, list_vehicles!(id)} end)
+
+        accounts ++ [{nil, fallback_vehicles(nil)}]
+
+      vehicles ->
+        [{nil, vehicles}]
+    end
+  end
+
+  defp api_dep(nil), do: Api
+  defp api_dep(account_id), do: {Api, Api.name_for(account_id)}
+
+  defp list_vehicles!(account_id) do
+    case Api.list_vehicles(Api.name_for(account_id)) do
       {:error, :not_signed_in} ->
-        fallback_vehicles()
+        fallback_vehicles(account_id)
 
       {:error, reason} ->
-        Logger.warning("Could not get vehicles: #{inspect(reason)}")
-        fallback_vehicles()
+        Logger.warning("Could not get vehicles for account #{account_id}: #{inspect(reason)}")
+        fallback_vehicles(account_id)
 
       {:ok, []} ->
-        fallback_vehicles()
+        fallback_vehicles(account_id)
 
       {:ok, vehicles} ->
         vehicles
     end
   end
 
-  defp fallback_vehicles do
+  defp fallback_vehicles(account_id) do
     vehicles =
       Log.list_cars()
+      |> Enum.filter(fn %Car{account_id: aid} -> aid == account_id end)
       |> Enum.map(fn %Car{eid: eid, vid: vid, vin: vin, name: name} ->
         %TeslaApi.Vehicle{id: eid, vin: vin, vehicle_id: vid, display_name: name}
       end)
@@ -109,7 +144,7 @@ defmodule TeslaMate.Vehicles do
     vehicles
   end
 
-  def create_or_update!(%TeslaApi.Vehicle{} = vehicle) do
+  def create_or_update!(account_id, %TeslaApi.Vehicle{} = vehicle) do
     unless is_nil(name = vehicle.display_name), do: Logger.info("Starting logger for '#{name}'")
 
     {:ok, %Car{} = car} =
@@ -135,7 +170,8 @@ defmodule TeslaMate.Vehicles do
         name: vehicle.display_name,
         eid: vehicle.id,
         vid: vehicle.vehicle_id,
-        vin: vehicle.vin
+        vin: vehicle.vin,
+        account_id: account_id
       })
       |> Log.create_or_update_car()
 
