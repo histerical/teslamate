@@ -16,6 +16,7 @@ defmodule ApiMock do
   def stream(name, vid, receiver), do: GenServer.call(name, {:stream, vid, receiver})
 
   def sign_in(name, tokens), do: GenServer.call(name, {:sign_in, tokens})
+  def add_account(name, tokens, account_name), do: GenServer.call(name, {:add_account, tokens, account_name})
 
   # Callbacks
 
@@ -42,6 +43,11 @@ defmodule ApiMock do
 
   def handle_call({:sign_in, _tokens} = event, _from, %State{pid: pid} = state) do
     send(pid, {ApiMock, event})
+    {:reply, :ok, state}
+  end
+
+  def handle_call({:add_account, tokens, _account_name}, _from, %State{pid: pid} = state) do
+    send(pid, {ApiMock, {:add_account, tokens}})
     {:reply, :ok, state}
   end
 

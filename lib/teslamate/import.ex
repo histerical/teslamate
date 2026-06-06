@@ -286,7 +286,7 @@ defmodule TeslaMate.Import do
         create_car(rest)
 
       vehicle ->
-        car = Vehicles.create_or_update!(vehicle)
+        car = Vehicles.create_or_update!(nil, vehicle)
 
         settings = %CarSettings{
           suspend_min: 0,

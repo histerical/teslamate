@@ -10,8 +10,8 @@ defmodule AuthMock do
     GenServer.start_link(__MODULE__, opts, name: Keyword.fetch!(opts, :name))
   end
 
-  def get_tokens(name), do: GenServer.call(name, :get_tokens)
-  def save(name, auth), do: GenServer.call(name, {:save, auth})
+  def get_account(name, _account_id), do: GenServer.call(name, :get_tokens)
+  def save(name, _account_id, auth), do: GenServer.call(name, {:save, auth})
 
   # Callbacks
 

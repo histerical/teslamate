@@ -10,6 +10,7 @@ defmodule TeslaMate.Auth.Tokens do
   schema "tokens" do
     field :refresh, Encrypted.Binary, redact: true
     field :access, Encrypted.Binary, redact: true
+    field :name, :string
 
     timestamps()
   end
@@ -17,7 +18,7 @@ defmodule TeslaMate.Auth.Tokens do
   @doc false
   def changeset(tokens, attrs) do
     tokens
-    |> cast(attrs, [:access, :refresh])
+    |> cast(attrs, [:access, :refresh, :name])
     |> validate_required([:access, :refresh])
   end
 end

@@ -1,71 +1,86 @@
 defmodule TeslaMate.Auth do
   @moduledoc """
   The Auth context.
+
+  Each row in the `tokens` table represents a distinct Tesla account. A row is
+  referred to as an "account" throughout the application.
   """
 
   import Ecto.Query, warn: false
-  require Logger
 
   alias TeslaMate.Repo
-
-  ### Tokens
-
   alias TeslaMate.Auth.Tokens
+
+  ### Accounts
 
   def change_tokens(attrs \\ %{}) do
     %Tokens{} |> Tokens.changeset(attrs)
   end
 
+  def list_accounts do
+    Repo.all(from t in Tokens, order_by: t.id)
+  end
+
+  def get_account(nil), do: nil
+  def get_account(id), do: Repo.get(Tokens, id)
+
+  def get_account!(id), do: Repo.get!(Tokens, id)
+
+  @doc """
+  True if every stored account can be decrypted with the current vault key.
+
+  Returns true when there are no accounts yet.
+  """
   def can_decrypt_tokens? do
-    case get_tokens() do
-      %Tokens{} = tokens ->
-        is_binary(tokens.access) and is_binary(tokens.refresh)
-
-      nil ->
-        true
-    end
+    list_accounts()
+    |> Enum.all?(fn %Tokens{access: access, refresh: refresh} ->
+      is_binary(access) and is_binary(refresh)
+    end)
   end
 
-  def get_tokens do
-    case Repo.all(Tokens) do
-      [%Tokens{} = tokens] ->
-        tokens
-
-      [_ | _] = tokens ->
-        raise """
-        Found #{length(tokens)} token pairs!
-
-        Make sure that there is no more than ONE token pair in the table 'tokens'.
-        """
-
-      [] ->
-        nil
-    end
-  end
-
-  def save(%{token: access, refresh_token: refresh}) do
-    attrs = %{access: access, refresh: refresh}
-
-    maybe_created_or_updated =
-      case get_tokens() do
-        nil -> create_tokens(attrs)
-        tokens -> update_tokens(tokens, attrs)
-      end
-
-    with {:ok, _tokens} <- maybe_created_or_updated do
-      :ok
-    end
-  end
-
-  defp create_tokens(attrs) do
+  @doc """
+  Creates a new account from a validated `%TeslaApi.Auth{}` (or compatible map).
+  """
+  def create_account(%{token: access, refresh_token: refresh}, name \\ nil) do
     %Tokens{}
-    |> Tokens.changeset(attrs)
+    |> Tokens.changeset(%{access: access, refresh: refresh, name: name})
     |> Repo.insert()
   end
 
-  defp update_tokens(%Tokens{} = tokens, attrs) do
-    tokens
+  @doc """
+  Persists refreshed tokens for an existing account.
+  """
+  # A nil account_id represents a non-persistent session (no account row).
+  def save(nil, %{token: _, refresh_token: _}), do: :ok
+
+  def save(account_id, %{token: access, refresh_token: refresh}) do
+    case Repo.get(Tokens, account_id) do
+      nil ->
+        {:error, :account_not_found}
+
+      %Tokens{} = tokens ->
+        with {:ok, _tokens} <-
+               tokens
+               |> Tokens.changeset(%{access: access, refresh: refresh})
+               |> Repo.update() do
+          :ok
+        end
+    end
+  end
+
+  @doc """
+  Updates account attributes (e.g. its display name).
+  """
+  def update_account(account_id, attrs) do
+    Repo.get!(Tokens, account_id)
     |> Tokens.changeset(attrs)
     |> Repo.update()
+  end
+
+  def delete_account(account_id) do
+    case Repo.get(Tokens, account_id) do
+      nil -> {:error, :account_not_found}
+      %Tokens{} = tokens -> Repo.delete(tokens)
+    end
   end
 end

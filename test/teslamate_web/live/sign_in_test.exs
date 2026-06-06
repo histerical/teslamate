@@ -22,7 +22,7 @@ defmodule TeslaMateWeb.SignInLiveTest do
     render_submit(view, :sign_in, %{})
 
     assert_receive {ApiMock,
-                    {:sign_in, %TeslaMate.Auth.Tokens{access: "$access", refresh: "$refresh"}}}
+                    {:add_account, %TeslaMate.Auth.Tokens{access: "$access", refresh: "$refresh"}}}
 
     assert_redirect(view, "/", 1000)
   end
